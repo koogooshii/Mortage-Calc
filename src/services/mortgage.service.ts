@@ -13,6 +13,7 @@ import {
   OneTimePayment,
   RateChange
 } from '../models/mortgage.model';
+import { parseCalendarDate } from '../utils/calendar-date';
 
 @Injectable({
   providedIn: 'root',
@@ -275,12 +276,12 @@ export class MortgageService {
       annualPaymentIncreasePercentage,
     } = params;
 
-    const sortedRateChanges = [...rateChanges].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const sortedRateChanges = [...rateChanges].sort((a, b) => this.parseCalendarDate(a.date).getTime() - this.parseCalendarDate(b.date).getTime());
     let rateChangeIndex = 0;
 
     const sortedOneTimePayments = [...oneTimePayments]
       .filter(p => p.date && p.amount > 0)
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+      .sort((a, b) => this.parseCalendarDate(a.date).getTime() - this.parseCalendarDate(b.date).getTime());
     let oneTimePaymentIndex = 0;
 
     let annualInterestRate = interestRate / 100;
@@ -301,9 +302,8 @@ export class MortgageService {
     let remainingBalance = loanAmount;
     let paymentNumber = 0;
 
-    const getNormalizedDate = (d) => {
-      const date = new Date(d);
-      return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+    const getNormalizedDate = (d: string | Date | number): number => {
+      return this.parseCalendarDate(d).getTime();
     };
 
     const validStartDateTime = getNormalizedDate(startDate);
@@ -354,8 +354,7 @@ export class MortgageService {
       // Handle variable rate changes
       if (rateType === 'variable' && rateChangeIndex < sortedRateChanges.length) {
         const nextChange = sortedRateChanges[rateChangeIndex];
-        const changeDate = new Date(nextChange.date);
-        const validChangeDate = new Date(changeDate.valueOf() + changeDate.getTimezoneOffset() * 60 * 1000);
+        const validChangeDate = this.parseCalendarDate(nextChange.date);
 
         if (currentDate >= validChangeDate) {
           annualInterestRate = nextChange.rate / 100;
@@ -583,7 +582,7 @@ export class MortgageService {
     };
     const { schedule: originalSchedule, summary: originalSummary } = this._performCalculation(baselineMortgageParams, false);
 
-    const sortedEvents = [...events].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    const sortedEvents = [...events].sort((a, b) => this.parseCalendarDate(a.date).getTime() - this.parseCalendarDate(b.date).getTime());
     const timelinePoints = [{ date: initialParams.startDate, event: null as LoanEvent | null }, ...sortedEvents.map(e => ({ date: e.date, event: e }))]
       .filter((item, index, self) => index === self.findIndex(t => t.date === item.date));
 
@@ -607,7 +606,7 @@ export class MortgageService {
       const eventsAtStart = sortedEvents.filter(e => e.date === startPoint.date);
       let segmentTriggerEvent = eventsAtStart.length > 0 ? eventsAtStart[0] : null;
 
-      const segmentStartDate = new Date(startPoint.date);
+      const segmentStartDate = this.parseCalendarDate(startPoint.date);
       const segmentStartingBalance = state.balance;
       const segmentRate = state.rate;
       const segmentPaymentFrequency = state.paymentFrequency;
@@ -632,7 +631,7 @@ export class MortgageService {
       });
 
       const yearsElapsed = fullSchedule.length > 0
-        ? this.getMonthDifference(new Date(state.startDate), fullSchedule[fullSchedule.length - 1].paymentDate) / 12
+        ? this.getMonthDifference(this.parseCalendarDate(state.startDate), fullSchedule[fullSchedule.length - 1].paymentDate) / 12
         : 0;
 
       const remainingAmortization = state.amortizationYears - yearsElapsed;
@@ -647,15 +646,15 @@ export class MortgageService {
         paymentFrequency: state.paymentFrequency,
         rateType: 'fixed', rateChanges: [], recurringPayments: [], adHocPayments: {},
         oneTimePayments: sortedEvents
-          .filter(e => e.type === 'lumpSum' && new Date(e.date) >= segmentStartDate && (!endPoint || new Date(e.date) < new Date(endPoint.date)))
+          .filter(e => e.type === 'lumpSum' && this.parseCalendarDate(e.date) >= segmentStartDate && (!endPoint || this.parseCalendarDate(e.date) < this.parseCalendarDate(endPoint.date)))
           .map(e => ({ date: e.date, amount: (e.details as LumpSumDetails).amount })),
         deferments: sortedEvents
-          .filter(e => e.type === 'missedPayment' && new Date(e.date) >= segmentStartDate && (!endPoint || new Date(e.date) < new Date(endPoint.date)))
+          .filter(e => e.type === 'missedPayment' && this.parseCalendarDate(e.date) >= segmentStartDate && (!endPoint || this.parseCalendarDate(e.date) < this.parseCalendarDate(endPoint.date)))
           .map(e => e.date),
       };
 
       const { schedule, summary } = this._performCalculation(params, false);
-      const segmentSchedule = endPoint ? schedule.filter(p => p.paymentDate < new Date(endPoint.date)) : schedule;
+      const segmentSchedule = endPoint ? schedule.filter(p => p.paymentDate < this.parseCalendarDate(endPoint.date)) : schedule;
 
       if (segmentSchedule.length > 0) {
         segmentSchedule.forEach(p => p.paymentNumber += fullSchedule.length);
@@ -792,6 +791,20 @@ export class MortgageService {
       default:
         return monthlyPayment;
     }
+  }
+
+  /**
+   * Parse a date into local midnight of the calendar date it names.
+   *
+   * A "YYYY-MM-DD" string is a *calendar date*, not an instant. `new Date(str)`
+   * parses it as UTC midnight, so reading it back with local getters lands on
+   * the previous day in every timezone behind UTC (e.g. America/Toronto).
+   * Parse the components directly instead, so "2026-11-03" is always Nov 3.
+   *
+   * Date objects and timestamps keep the existing local-midnight behaviour.
+   */
+  public parseCalendarDate(value: string | Date | number): Date {
+    return parseCalendarDate(value);
   }
 
   private getNextPaymentDate(

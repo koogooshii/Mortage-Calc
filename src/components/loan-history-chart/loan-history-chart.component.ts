@@ -2,6 +2,7 @@
 
 import { Component, ChangeDetectionStrategy, input, viewChild, ElementRef, AfterViewInit, OnChanges, OnDestroy } from '@angular/core';
 import { AmortizationEntry, LoanEvent } from '../../models/mortgage.model';
+import { parseCalendarDate } from '../../utils/calendar-date';
 
 declare const Chart: any;
 
@@ -76,7 +77,7 @@ export class LoanHistoryChartComponent implements AfterViewInit, OnChanges, OnDe
     const actualData = actual.map(p => ({ x: p.paymentDate.getTime(), y: p.remainingBalance }));
     
     const eventPoints = this.events().map(event => {
-        const eventTime = new Date(event.date).getTime();
+        const eventTime = parseCalendarDate(event.date).getTime();
         
         if (actual.length === 0) {
             return { x: eventTime, y: 0, type: event.type };

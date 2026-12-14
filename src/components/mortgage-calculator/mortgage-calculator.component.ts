@@ -424,7 +424,7 @@ export class MortgageCalculatorComponent {
   // Max annual prepayment helpers - returns mortgage year (1, 2, 3, etc. starting from loan start)
   getMortgageYear(): number {
     const form = this.state().formValues;
-    const startDate = form.startDate ? new Date(form.startDate) : new Date();
+    const startDate = form.startDate ? this.mortgageService.parseCalendarDate(form.startDate) : new Date();
     const now = new Date();
 
     // Calculate the difference in days from start date to now
@@ -454,7 +454,7 @@ export class MortgageCalculatorComponent {
     const extraPaymentsByYear = summary.extraPaymentsByYear || {};
 
     // Calculate the mortgage year date range (364 days = 52 weeks)
-    const startDate = this.state().formValues.startDate ? new Date(this.state().formValues.startDate) : new Date();
+    const startDate = this.state().formValues.startDate ? this.mortgageService.parseCalendarDate(this.state().formValues.startDate) : new Date();
     const msPerDay = 24 * 60 * 60 * 1000;
     const msPerYear = 364 * msPerDay;
 

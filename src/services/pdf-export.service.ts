@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { AmortizationEntry, LoanEvent, LoanHistorySegment, MortgageSummary, RefinanceDetails, RenewalDetails, LumpSumDetails } from '../models/mortgage.model';
+import { parseCalendarDate } from '../utils/calendar-date';
 
 // Declare jsPDF and its autoTable plugin to inform TypeScript about the global variables from the CDN scripts.
 declare const jspdf: any;
@@ -22,10 +23,10 @@ export class PdfExportService {
 
   private formatDate(date: Date | string | null): string {
     if (!date) return 'N/A';
-    const d = typeof date === 'string' ? new Date(date) : date;
-    // Add timezone offset to prevent date from shifting
-    const adjustedDate = new Date(d.valueOf() + d.getTimezoneOffset() * 60 * 1000);
-    return adjustedDate.toLocaleDateString('en-CA'); // YYYY-MM-DD
+    // parseCalendarDate keeps a "YYYY-MM-DD" string on the calendar date it
+    // names, and truncates Date objects to local midnight, so the printed date
+    // is the schedule date rather than a timezone-shifted one.
+    return parseCalendarDate(date).toLocaleDateString('en-CA'); // YYYY-MM-DD
   }
 
   private getPaymentFrequencyLabel(freq: string): string {
